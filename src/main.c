@@ -2,6 +2,7 @@
 #include <string.h>
 
 #include "create.h"
+#include "delete.h"
 #include "fat32.h"
 #include "lexer.h"
 #include "navigation.h"
@@ -63,6 +64,16 @@ int main(int argc, char *argv[])
                 printf("Error: usage: creat [FILENAME]\n");
             else
                 cmd_creat(&fs, tokens->items[1]);
+        } else if (strcmp(cmd, "rm") == 0) {
+            if (tokens->size != 2)
+                printf("Error: usage: rm [FILENAME]\n");
+            else
+                cmd_rm(&fs, tokens->items[1]);
+        } else if (strcmp(cmd, "rmdir") == 0) {
+            if (tokens->size != 2)
+                printf("Error: usage: rmdir [DIRNAME]\n");
+            else
+                cmd_rmdir(&fs, tokens->items[1]);
         } else {
             printf("Error: unknown command '%s'\n", cmd);
         }

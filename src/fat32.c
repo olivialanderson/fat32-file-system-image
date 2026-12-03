@@ -30,6 +30,7 @@ int mount_image(FileSystem *fs, const char *path)
                             fs->bs.BPB_NumFATs * fs->bs.BPB_FATSz32;
     fs->cwd_cluster = fs->bs.BPB_RootClus;
     strcpy(fs->cwd_path, "/");
+    init_open_file_table(fs);
     return 0;
 }
 
@@ -215,6 +216,142 @@ int add_dir_entry(FileSystem *fs, uint32_t dir_cluster, const DirEntry *entry)
     fseek(fs->fp, cluster_to_offset(fs, new_cluster), SEEK_SET);
     fwrite(entry, sizeof(DirEntry), 1, fs->fp);
     fflush(fs->fp);
+    return 0;
+}
+
+/* Frees every cluster in a chain in every FAT copy. The complete chain is
+ * validated before any FAT entry is changed. Returns 0 on success, -1 for an
+ * invalid or cyclic chain. */
+int free_cluster_chain(FileSystem *fs, uint32_t first_cluster)
+{
+    uint32_t data_sectors = fs->bs.BPB_TotSec32 - fs->first_data_sector;
+    uint32_t last_cluster = data_sectors / fs->bs.BPB_SecPerClus + 1;
+    uint32_t slow;
+    uint32_t fast;
+
+    if (first_cluster == 0)
+        return 0;
+    if (first_cluster < 2 || first_cluster > last_cluster) {
+        printf("Error: invalid FAT cluster chain\n");
+        return -1;
+    }
+
+    slow = first_cluster;
+    fast = first_cluster;
+
+    while (slow >= 2 && slow < END_OF_CHAIN &&
+           slow <= last_cluster) {
+        uint32_t next_slow = get_fat_entry(fs, slow);
+
+        if (next_slow >= END_OF_CHAIN)
+            break;
+        if (next_slow < 2 || next_slow > last_cluster ||
+            next_slow == 0x0FFFFFF7) {
+            printf("Error: invalid FAT cluster chain\n");
+            return -1;
+        }
+
+        slow = next_slow;
+
+        for (int step = 0; step < 2; step++) {
+            if (fast >= 2 && fast < END_OF_CHAIN &&
+                fast <= last_cluster) {
+                fast = get_fat_entry(fs, fast);
+                if (fast >= END_OF_CHAIN)
+                    break;
+                if (fast < 2 || fast > last_cluster ||
+                    fast == 0x0FFFFFF7) {
+                    printf("Error: invalid FAT cluster chain\n");
+                    return -1;
+                }
+            } else {
+                break;
+            }
+        }
+
+        if (slow == fast && slow >= 2) {
+            printf("Error: cyclic FAT cluster chain\n");
+            return -1;
+        }
+    }
+
+    uint32_t cluster = first_cluster;
+    while (cluster >= 2 && cluster < END_OF_CHAIN) {
+        uint32_t next = get_fat_entry(fs, cluster);
+        set_fat_entry(fs, cluster, 0);
+        cluster = next;
+    }
+    fflush(fs->fp);
+    return 0;
+}
+
+/* Initializes the shared open-file table. Gannon's open command should
+ * allocate with find_open_file_slot(), set active and the fields below, and
+ * set active = 0 when closing. */
+void init_open_file_table(FileSystem *fs)
+{
+    memset(fs->open_files, 0, sizeof(fs->open_files));
+}
+
+OpenFileEntry *find_open_file_slot(FileSystem *fs)
+{
+    for (uint32_t i = 0; i < OPEN_FILE_TABLE_SIZE; i++) {
+        if (!fs->open_files[i].active)
+            return &fs->open_files[i];
+    }
+    return NULL;
+}
+
+OpenFileEntry *find_open_file_by_name(FileSystem *fs, const char *name)
+{
+    for (uint32_t i = 0; i < OPEN_FILE_TABLE_SIZE; i++) {
+        if (fs->open_files[i].active &&
+            strcmp(fs->open_files[i].name, name) == 0)
+            return &fs->open_files[i];
+    }
+    return NULL;
+}
+
+OpenFileEntry *find_open_file_by_path(FileSystem *fs, const char *path)
+{
+    for (uint32_t i = 0; i < OPEN_FILE_TABLE_SIZE; i++) {
+        if (fs->open_files[i].active &&
+            strcmp(fs->open_files[i].path, path) == 0)
+            return &fs->open_files[i];
+    }
+    return NULL;
+}
+
+int open_file_is_open(const FileSystem *fs, const char *path)
+{
+    for (uint32_t i = 0; i < OPEN_FILE_TABLE_SIZE; i++) {
+        if (fs->open_files[i].active &&
+            strcmp(fs->open_files[i].path, path) == 0)
+            return 1;
+    }
+    return 0;
+}
+
+int open_file_is_open_in_directory(const FileSystem *fs,
+                                   const char *directory_path)
+{
+    char prefix[512];
+
+    if (strcmp(directory_path, "/") == 0) {
+        prefix[0] = '/';
+        prefix[1] = '\0';
+    } else {
+        snprintf(prefix, sizeof(prefix), "%s/", directory_path);
+    }
+
+    for (uint32_t i = 0; i < OPEN_FILE_TABLE_SIZE; i++) {
+        const OpenFileEntry *entry = &fs->open_files[i];
+        if (!entry->active)
+            continue;
+        if (strcmp(entry->path, directory_path) == 0 ||
+            strncmp(entry->path, prefix, strlen(prefix)) == 0)
+            return 1;
+    }
     return 0;
 }
 

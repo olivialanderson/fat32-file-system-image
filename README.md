@@ -110,8 +110,24 @@ with an error if the image file does not exist.
 | `read [FILENAME] [SIZE]` | Not started |
 | `write [FILENAME] "[STRING]"` | Not started |
 | `mv [SOURCE] [DEST]` | Not started |
-| `rm [FILENAME]` | Not started |
-| `rmdir [DIRNAME]` | Not started |
+| `rm [FILENAME]` | Done |
+| `rmdir [DIRNAME]` | Done |
+
+## Shared Open-File Table Interface
+
+Project 3 uses `OpenFileEntry open_files[10]` inside `FileSystem`. Each entry contains
+`active`, `name`, `mode`, `offset`, `canonical path`, `first_cluster`, and `size`.
+Gannon should use `find_open_file_slot()` to allocate an inactive entry and
+`find_open_file_by_name()` or `find_open_file_by_path()` to find an active entry.
+Set `active = 0` when closing a file. The table is initialized when the image is mounted.
+
+Open-file paths must be canonical absolute FAT paths: uppercase 8.3 names, rooted at
+`/`, and with no trailing slash (for example, `/DIR1/FILE.TXT` or `/A/B.TXT`).
+Gannon should populate
+the `path` field consistently for `open`, `close`, `lseek`, `read`, and `write`.
+`open_file_is_open()` supports exact file checks used by `rm`.
+`open_file_is_open_in_directory()` supports directory and nested-directory checks used
+by `rmdir`. This interface should be used instead of creating a second open-file table.
 
 ## Development Log
 
@@ -131,6 +147,7 @@ Each member records their contributions here.
 
 | Date       | Work Completed / Notes |
 |------------|------------------------|
+| 2026-12-03 | Implemented shared open-file table infrastructure and lookup helpers, cluster-chain freeing, `rm`, and `rmdir` |
 
 ### Gannon Wooley
 
