@@ -6,6 +6,7 @@
 #include "fat32.h"
 #include "lexer.h"
 #include "navigation.h"
+#include "read.h"
 
 int main(int argc, char *argv[])
 {
@@ -64,6 +65,31 @@ int main(int argc, char *argv[])
                 printf("Error: usage: creat [FILENAME]\n");
             else
                 cmd_creat(&fs, tokens->items[1]);
+        } else if (strcmp(cmd, "open") == 0) {
+            if (tokens->size != 3)
+                printf("Error: usage: open [FILENAME] [-r|-w|-rw|-wr]\n");
+            else
+                cmd_open(&fs, tokens->items[1], tokens->items[2]);
+        } else if (strcmp(cmd, "close") == 0) {
+            if (tokens->size != 2)
+                printf("Error: usage: close [FILENAME]\n");
+            else
+                cmd_close(&fs, tokens->items[1]);
+        } else if (strcmp(cmd, "lsof") == 0) {
+            if (tokens->size != 1)
+                printf("Error: lsof takes no arguments\n");
+            else
+                cmd_lsof(&fs);
+        } else if (strcmp(cmd, "lseek") == 0) {
+            if (tokens->size != 3)
+                printf("Error: usage: lseek [FILENAME] [OFFSET]\n");
+            else
+                cmd_lseek(&fs, tokens->items[1], tokens->items[2]);
+        } else if (strcmp(cmd, "read") == 0) {
+            if (tokens->size != 3)
+                printf("Error: usage: read [FILENAME] [SIZE]\n");
+            else
+                cmd_read(&fs, tokens->items[1], tokens->items[2]);
         } else if (strcmp(cmd, "rm") == 0) {
             if (tokens->size != 2)
                 printf("Error: usage: rm [FILENAME]\n");

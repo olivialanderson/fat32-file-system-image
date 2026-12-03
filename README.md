@@ -50,15 +50,19 @@ in the image.
 filesys/
 ├── include/
 │   ├── create.h
+│   ├── delete.h
 │   ├── fat32.h
 │   ├── lexer.h
-│   └── navigation.h
+│   ├── navigation.h
+│   └── read.h
 ├── src/
 │   ├── create.c
+│   ├── delete.c
 │   ├── fat32.c
 │   ├── lexer.c
 │   ├── main.c
-│   └── navigation.c
+│   ├── navigation.c
+│   └── read.c
 ├── .gitignore
 ├── division_of_labor.md
 ├── Makefile
@@ -103,11 +107,11 @@ with an error if the image file does not exist.
 | `cd [DIRNAME]` | Done |
 | `mkdir [DIRNAME]` | Done |
 | `creat [FILENAME]` | Done |
-| `open [FILENAME] [FLAGS]` | Not started |
-| `close [FILENAME]` | Not started |
-| `lsof` | Not started |
-| `lseek [FILENAME] [OFFSET]` | Not started |
-| `read [FILENAME] [SIZE]` | Not started |
+| `open [FILENAME] [FLAGS]` | Done |
+| `close [FILENAME]` | Done |
+| `lsof` | Done |
+| `lseek [FILENAME] [OFFSET]` | Done |
+| `read [FILENAME] [SIZE]` | Done |
 | `write [FILENAME] "[STRING]"` | Not started |
 | `mv [SOURCE] [DEST]` | Not started |
 | `rm [FILENAME]` | Done |
@@ -153,6 +157,7 @@ Each member records their contributions here.
 
 | Date       | Work Completed / Notes |
 |------------|------------------------|
+| 2026-12-03 | Implemented and tested open, close, lsof, lseek, and read using the shared open-file table |
 
 ## Known Limitations
 
@@ -168,3 +173,5 @@ Each member records their contributions here.
 - Test against a fresh copy of `fat32.img` so a bad write can be undone by re-extracting it.
 - AI use: Claude (Anthropic) helped with setup steps and the mounting, `info`, `exit`, `ls`, `cd`,
   `mkdir`, and `creat` code. The team reviewed and tested all output.
+
+- AI use: ChatGPT assisted with implementing and testing the Part 4 Read commands.
