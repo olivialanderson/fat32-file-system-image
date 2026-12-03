@@ -51,6 +51,23 @@ typedef struct __attribute__((packed)) {
 #define EOC_MARK       0x0FFFFFFF  /* value written to end a chain */
 #define ATTR_ARCHIVE   0x20        /* normal file */
 
+/* Open-file table shared by read/update/delete commands. Gannon's
+ * implementations may mutate active entries, but must leave inactive entries
+ * inactive. Paths are canonical absolute FAT paths: rooted at "/", uppercase,
+ * formatted as FAT 8.3 names, and without a trailing slash. Examples:
+ * "/DIR1/FILE.TXT", "/A/B.TXT", and "/" for the root directory. */
+#define OPEN_FILE_TABLE_SIZE 10
+
+typedef struct {
+    uint8_t active;
+    char name[13];
+    char mode[4];
+    uint32_t offset;
+    char path[512];
+    uint32_t first_cluster;
+    uint32_t size;
+} OpenFileEntry;
+
 /* Everything the program needs to know about the mounted image. */
 typedef struct {
     FILE *fp;                  /* open handle to the image file */
@@ -59,6 +76,7 @@ typedef struct {
     uint32_t first_data_sector;
     uint32_t cwd_cluster;      /* cluster of the current working directory */
     char cwd_path[512];        /* e.g. "/" or "/DIR1/" */
+    OpenFileEntry open_files[OPEN_FILE_TABLE_SIZE];
 } FileSystem;
 
 int  mount_image(FileSystem *fs, const char *path);
@@ -77,3 +95,15 @@ void to_short_name(const char *name, uint8_t out[11]);
 void set_fat_entry(FileSystem *fs, uint32_t cluster, uint32_t value);
 uint32_t alloc_cluster(FileSystem *fs);
 int add_dir_entry(FileSystem *fs, uint32_t dir_cluster, const DirEntry *entry);
+int free_cluster_chain(FileSystem *fs, uint32_t first_cluster);
+
+/* Shared open-file-table infrastructure. Gannon should use
+ * find_open_file_slot/by_name/by_path for open/close/lseek/read/write;
+ * deletion commands use open_file_is_open and
+ * open_file_is_open_in_directory. */
+void init_open_file_table(FileSystem *fs);
+OpenFileEntry *find_open_file_slot(FileSystem *fs);
+OpenFileEntry *find_open_file_by_name(FileSystem *fs, const char *name);
+OpenFileEntry *find_open_file_by_path(FileSystem *fs, const char *path);
+int open_file_is_open(const FileSystem *fs, const char *path);
+int open_file_is_open_in_directory(const FileSystem *fs, const char *directory_path);
