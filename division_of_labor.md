@@ -52,7 +52,7 @@ COP4610 Project 3: FAT32 File System Utility
   not opened for writing. Implement `mv [SRC] [DEST]` to rename an entry, or to move it into an
   existing directory (updating `..` when a directory is moved). It errors if the source is missing,
   the destination is a file, or the file is open.
-- **Assigned to**: Gannon Wooley (`write`), Olivia Anderson (`mv`)
+- **Assigned to**: Gannon Wooley (`write`, `mv`)
 
 ## Part 6: Delete
 - **Responsibilities**: Write a function that frees a cluster chain in every FAT copy and marks a

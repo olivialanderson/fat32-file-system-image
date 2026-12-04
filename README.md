@@ -38,7 +38,7 @@ in the image.
 
 ### Part 5: Update
 - **Responsibilities**: `write` (extending files as needed) and `mv`.
-- **Assigned to**: Gannon Wooley, Olivia Anderson
+- **Assigned to**: Gannon Wooley
 
 ### Part 6: Delete
 - **Responsibilities**: Freeing cluster chains and implementing `rm` and `rmdir`.
@@ -54,7 +54,8 @@ filesys/
 │   ├── fat32.h
 │   ├── lexer.h
 │   ├── navigation.h
-│   └── read.h
+│   ├── read.h
+│   └── update.h
 ├── src/
 │   ├── create.c
 │   ├── delete.c
@@ -62,7 +63,8 @@ filesys/
 │   ├── lexer.c
 │   ├── main.c
 │   ├── navigation.c
-│   └── read.c
+│   ├── read.c
+│   └── update.c
 ├── .gitignore
 ├── division_of_labor.md
 ├── Makefile
@@ -112,8 +114,8 @@ with an error if the image file does not exist.
 | `lsof` | Done |
 | `lseek [FILENAME] [OFFSET]` | Done |
 | `read [FILENAME] [SIZE]` | Done |
-| `write [FILENAME] "[STRING]"` | Not started |
-| `mv [SOURCE] [DEST]` | Not started |
+| `write [FILENAME] "[STRING]"` | Done |
+| `mv [SOURCE] [DEST]` | Done |
 | `rm [FILENAME]` | Done |
 | `rmdir [DIRNAME]` | Done |
 
@@ -158,6 +160,7 @@ Each member records their contributions here.
 | Date       | Work Completed / Notes |
 |------------|------------------------|
 | 2026-12-03 | Implemented and tested open, close, lsof, lseek, and read using the shared open-file table |
+| 2026-12-03 | Implemented and tested write and mv, including cluster allocation, directory moves, and quoted string handling |
 
 ## Known Limitations
 
@@ -174,4 +177,4 @@ Each member records their contributions here.
 - AI use: Claude (Anthropic) helped with setup steps and the mounting, `info`, `exit`, `ls`, `cd`,
   `mkdir`, and `creat` code. The team reviewed and tested all output.
 
-- AI use: ChatGPT assisted with implementing and testing the Part 4 Read commands.
+- AI use: ChatGPT assisted with implementing and testing the Part 4 Read and Part 5 Update commands.

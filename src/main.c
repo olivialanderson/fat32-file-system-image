@@ -7,6 +7,7 @@
 #include "lexer.h"
 #include "navigation.h"
 #include "read.h"
+#include "update.h"
 
 int main(int argc, char *argv[])
 {
@@ -90,6 +91,16 @@ int main(int argc, char *argv[])
                 printf("Error: usage: read [FILENAME] [SIZE]\n");
             else
                 cmd_read(&fs, tokens->items[1], tokens->items[2]);
+        } else if (strcmp(cmd, "write") == 0) {
+            if (tokens->size != 3)
+                printf("Error: usage: write [FILENAME] \"[STRING]\"\n");
+            else
+                cmd_write(&fs, tokens->items[1], tokens->items[2]);
+        } else if (strcmp(cmd, "mv") == 0) {
+            if (tokens->size != 3)
+                printf("Error: usage: mv [SOURCE] [DEST]\n");
+            else
+                cmd_mv(&fs, tokens->items[1], tokens->items[2]);
         } else if (strcmp(cmd, "rm") == 0) {
             if (tokens->size != 2)
                 printf("Error: usage: rm [FILENAME]\n");
