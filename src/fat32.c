@@ -71,6 +71,31 @@ uint32_t entry_cluster(const DirEntry *entry)
 
 /* Converts a name like "dir1" into the 11-byte, space-padded, uppercase
  * form stored on disk ("DIR1       "). "." and ".." are kept as-is. */
+int valid_short_name(const char *name)
+{
+    if (!name || !*name)
+        return 0;
+
+    const char *dot = strchr(name, '.');
+    size_t base = dot ? (size_t)(dot - name) : strlen(name);
+    size_t ext = dot ? strlen(dot + 1) : 0;
+
+    if (base == 0 || base > 8 || ext > 3)
+        return 0;
+
+    if (dot && (ext == 0 || strchr(dot + 1, '.')))
+        return 0;
+
+    for (const unsigned char *p =
+             (const unsigned char *)name; *p; p++) {
+        if (*p <= 32 || *p >= 127 ||
+            strchr("\"*+,/:;<=>?[\\]|", *p))
+            return 0;
+    }
+
+    return 1;
+}
+
 void to_short_name(const char *name, uint8_t out[11])
 {
     memset(out, ' ', 11);
@@ -80,8 +105,20 @@ void to_short_name(const char *name, uint8_t out[11])
         return;
     }
 
-    for (int i = 0; i < 11 && name[i] != '\0'; i++)
+    if (!valid_short_name(name))
+        return;
+
+    const char *dot = strchr(name, '.');
+    size_t base = dot ? (size_t)(dot - name) : strlen(name);
+
+    for (size_t i = 0; i < base; i++)
         out[i] = (uint8_t)toupper((unsigned char)name[i]);
+
+    if (dot) {
+        for (size_t i = 0; dot[i + 1]; i++)
+            out[8 + i] =
+                (uint8_t)toupper((unsigned char)dot[i + 1]);
+    }
 }
 
 /* Searches a directory for an entry with the given name. Skips deleted,
@@ -96,7 +133,9 @@ int find_entry(FileSystem *fs, uint32_t dir_cluster, const char *name,
     uint32_t entries_per_cluster = cluster_size / sizeof(DirEntry);
     uint32_t cluster = dir_cluster;
 
-    if (strlen(name) > 11)
+    if (strcmp(name, ".") != 0 &&
+        strcmp(name, "..") != 0 &&
+        !valid_short_name(name))
         return -1;
     to_short_name(name, target);
 
@@ -133,8 +172,71 @@ int find_entry(FileSystem *fs, uint32_t dir_cluster, const char *name,
 
 /* Writes a FAT entry in every FAT copy so they stay in sync.
  * The top 4 bits of each entry are reserved, so they are preserved. */
+static void update_fsinfo(FileSystem *fs, int change)
+{
+    uint16_t info = 0, backup = 0;
+
+    if (fseek(fs->fp, 48, SEEK_SET) != 0 ||
+        fread(&info, 2, 1, fs->fp) != 1 ||
+        fread(&backup, 2, 1, fs->fp) != 1)
+        return;
+
+    if (info == 0 || info >= fs->bs.BPB_RsvdSecCnt)
+        return;
+
+    uint32_t sectors[2] = {info, (uint32_t)backup + info};
+
+    for (int i = 0; i < 2; i++) {
+        if (i == 1 &&
+            (backup == 0 || backup == 0xFFFF ||
+             sectors[i] >= fs->bs.BPB_RsvdSecCnt))
+            continue;
+
+        long base = (long)sectors[i] * fs->bs.BPB_BytsPerSec;
+        uint32_t lead, structure, trail, count;
+        uint32_t unknown = 0xFFFFFFFF;
+
+        if (fseek(fs->fp, base, SEEK_SET) != 0 ||
+            fread(&lead, 4, 1, fs->fp) != 1 ||
+            fseek(fs->fp, base + 484, SEEK_SET) != 0 ||
+            fread(&structure, 4, 1, fs->fp) != 1 ||
+            fread(&count, 4, 1, fs->fp) != 1 ||
+            fseek(fs->fp, base + 508, SEEK_SET) != 0 ||
+            fread(&trail, 4, 1, fs->fp) != 1)
+            continue;
+
+        if (lead != 0x41615252 ||
+            structure != 0x61417272 ||
+            trail != 0xAA550000)
+            continue;
+
+        uint32_t total =
+            (fs->bs.BPB_TotSec32 - fs->first_data_sector) /
+            fs->bs.BPB_SecPerClus;
+
+        if (count != unknown) {
+            if (count > total ||
+                (change < 0 && count == 0) ||
+                (change > 0 && count == total))
+                count = unknown;
+            else if (change < 0)
+                count--;
+            else
+                count++;
+        }
+
+        if (fseek(fs->fp, base + 488, SEEK_SET) == 0) {
+            fwrite(&count, 4, 1, fs->fp);
+            fwrite(&unknown, 4, 1, fs->fp);
+        }
+    }
+
+    fflush(fs->fp);
+}
+
 void set_fat_entry(FileSystem *fs, uint32_t cluster, uint32_t value)
 {
+    uint32_t previous = get_fat_entry(fs, cluster);
     uint32_t fat_bytes = fs->bs.BPB_FATSz32 * fs->bs.BPB_BytsPerSec;
     uint32_t first_fat = fs->bs.BPB_RsvdSecCnt * fs->bs.BPB_BytsPerSec;
 
@@ -150,6 +252,11 @@ void set_fat_entry(FileSystem *fs, uint32_t cluster, uint32_t value)
         fwrite(&updated, sizeof(updated), 1, fs->fp);
     }
     fflush(fs->fp);
+
+    if (previous == 0 && (value & 0x0FFFFFFF) != 0)
+        update_fsinfo(fs, -1);
+    else if (previous != 0 && (value & 0x0FFFFFFF) == 0)
+        update_fsinfo(fs, 1);
 }
 
 /* Finds a free cluster, marks it as the end of a chain, and fills it
@@ -179,7 +286,8 @@ uint32_t alloc_cluster(FileSystem *fs)
 /* Writes a new entry into the first free slot of a directory. If every
  * slot is used, the directory gets a new cluster added to its chain.
  * Returns 0 on success, -1 if the disk is full. */
-int add_dir_entry(FileSystem *fs, uint32_t dir_cluster, const DirEntry *entry)
+int add_dir_entry_at(FileSystem *fs, uint32_t dir_cluster,
+                     const DirEntry *entry, uint32_t *offset_out)
 {
     uint32_t cluster_size = fs->bs.BPB_BytsPerSec * fs->bs.BPB_SecPerClus;
     uint32_t entries_per_cluster = cluster_size / sizeof(DirEntry);
@@ -198,8 +306,12 @@ int add_dir_entry(FileSystem *fs, uint32_t dir_cluster, const DirEntry *entry)
 
             if (first == ENTRY_END || first == ENTRY_DELETED) {
                 fseek(fs->fp, offset, SEEK_SET);
-                fwrite(entry, sizeof(DirEntry), 1, fs->fp);
-                fflush(fs->fp);
+                if (fwrite(entry, sizeof(DirEntry), 1, fs->fp) != 1 ||
+                    fflush(fs->fp) != 0)
+                    return -1;
+
+                if (offset_out)
+                    *offset_out = offset;
                 return 0;
             }
         }
@@ -214,9 +326,20 @@ int add_dir_entry(FileSystem *fs, uint32_t dir_cluster, const DirEntry *entry)
     set_fat_entry(fs, last, new_cluster);
 
     fseek(fs->fp, cluster_to_offset(fs, new_cluster), SEEK_SET);
-    fwrite(entry, sizeof(DirEntry), 1, fs->fp);
-    fflush(fs->fp);
+    if (fwrite(entry, sizeof(DirEntry), 1, fs->fp) != 1 ||
+        fflush(fs->fp) != 0)
+        return -1;
+
+    if (offset_out)
+        *offset_out = cluster_to_offset(fs, new_cluster);
+
     return 0;
+}
+
+int add_dir_entry(FileSystem *fs, uint32_t dir_cluster,
+                  const DirEntry *entry)
+{
+    return add_dir_entry_at(fs, dir_cluster, entry, NULL);
 }
 
 /* Frees every cluster in a chain in every FAT copy. The complete chain is
@@ -369,4 +492,69 @@ void cmd_info(const FileSystem *fs)
     printf("Total clusters in data region: %u\n", total_clusters);
     printf("Entries in one FAT: %u\n", fat_entries);
     printf("Size of image (bytes): %llu\n", (unsigned long long)image_size);
+}
+
+
+int remove_lfn_entries(FileSystem *fs, uint32_t dir_cluster,
+                       uint32_t entry_offset)
+{
+    uint32_t pending[20];
+    unsigned int count = 0;
+    uint32_t cluster = dir_cluster;
+    uint32_t cluster_size =
+        fs->bs.BPB_BytsPerSec * fs->bs.BPB_SecPerClus;
+
+    if (cluster_size == 0 ||
+        fs->bs.BPB_TotSec32 <= fs->first_data_sector)
+        return -1;
+
+    uint32_t limit =
+        (fs->bs.BPB_TotSec32 - fs->first_data_sector) /
+        fs->bs.BPB_SecPerClus + 1;
+
+    uint32_t visited = 0;
+
+    while (cluster >= 2 && cluster <= limit &&
+           cluster < 0x0FFFFFF0 && ++visited <= limit) {
+        uint32_t base = cluster_to_offset(fs, cluster);
+
+        for (uint32_t i = 0;
+             i < cluster_size / sizeof(DirEntry); i++) {
+            uint32_t offset = base + i * sizeof(DirEntry);
+            DirEntry entry;
+
+            if (fseek(fs->fp, offset, SEEK_SET) != 0 ||
+                fread(&entry, sizeof(entry), 1, fs->fp) != 1)
+                return -1;
+
+            if (offset == entry_offset) {
+                uint8_t deleted = ENTRY_DELETED;
+
+                for (unsigned int j = 0; j < count; j++) {
+                    if (fseek(fs->fp, pending[j], SEEK_SET) != 0 ||
+                        fwrite(&deleted, 1, 1, fs->fp) != 1)
+                        return -1;
+                }
+
+                return fflush(fs->fp) == 0 ? 0 : -1;
+            }
+
+            if (entry.DIR_Name[0] == ENTRY_END)
+                return -1;
+
+            if (entry.DIR_Name[0] == ENTRY_DELETED) {
+                count = 0;
+            } else if (entry.DIR_Attr == ATTR_LONG_NAME) {
+                if (count >= 20)
+                    return -1;
+                pending[count++] = offset;
+            } else {
+                count = 0;
+            }
+        }
+
+        cluster = get_fat_entry(fs, cluster);
+    }
+
+    return -1;
 }

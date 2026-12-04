@@ -90,6 +90,11 @@ uint32_t entry_cluster(const DirEntry *entry);
 int find_entry(FileSystem *fs, uint32_t dir_cluster, const char *name,
                DirEntry *out, uint32_t *offset_out);
 void to_short_name(const char *name, uint8_t out[11]);
+int valid_short_name(const char *name);
+int remove_lfn_entries(FileSystem *fs, uint32_t dir_cluster,
+                       uint32_t entry_offset);
+int add_dir_entry_at(FileSystem *fs, uint32_t dir_cluster,
+                     const DirEntry *entry, uint32_t *offset_out);
 
 /* Helpers that modify the image. */
 void set_fat_entry(FileSystem *fs, uint32_t cluster, uint32_t value);

@@ -7,15 +7,8 @@
  * is not reserved. Prints an error and returns -1 if it is invalid. */
 static int validate_new_name(const char *name)
 {
-    size_t len = strlen(name);
-
-    if (len == 0 || len > 11) {
-        printf("Error: name must be 1 to 11 characters\n");
-        return -1;
-    }
-    if (strcmp(name, ".") == 0 || strcmp(name, "..") == 0 ||
-        strchr(name, '/') != NULL) {
-        printf("Error: '%s' is not a valid name\n", name);
+    if (!valid_short_name(name)) {
+        printf("Error: invalid FAT32 name '%s'\n", name);
         return -1;
     }
     return 0;

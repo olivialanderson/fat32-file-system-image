@@ -164,6 +164,13 @@ Each member records their contributions here.
 
 ## Known Limitations
 
+- Commands use FAT32 short 8.3 filenames.
+- Long filename creation and lookup are not supported. Moving,
+  renaming, or deleting an entry removes its associated long-name records.
+- Disk I/O failure recovery is not transactional.
+- Corrupted FAT chains are not fully supported.
+
+
 - The root directory has no `.` and `..` entries in FAT32, so `ls` at the root does not list
   them. Other directories list them from their stored entries.
 - The Makefile does not track header dependencies. Run `make clean` before `make` after
