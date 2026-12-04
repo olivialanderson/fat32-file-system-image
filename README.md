@@ -181,7 +181,6 @@ Each member records their contributions here.
 - Run `make clean` before staging changes. Do not commit `bin/`, `obj/`, or the image file;
   `.gitignore` excludes them.
 - Test against a fresh copy of `fat32.img` so a bad write can be undone by re-extracting it.
-- AI use: Claude (Anthropic) helped with setup steps and the mounting, `info`, `exit`, `ls`, `cd`,
-  `mkdir`, and `creat` code. The team reviewed and tested all output.
+- AI use: Claude helped with setup steps. The team reviewed and tested all output.
 
 - AI use: ChatGPT assisted with implementing and testing the Part 4 Read and Part 5 Update commands.
