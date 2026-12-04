@@ -56,15 +56,53 @@ void add_token(tokenlist *tokens, char *item)
 
 tokenlist *get_tokens(char *input)
 {
-    char *buf = (char *)malloc(strlen(input) + 1);
-    strcpy(buf, input);
     tokenlist *tokens = new_tokenlist();
-    char *tok = strtok(buf, " ");
-    while (tok != NULL) {
-        add_token(tokens, tok);
-        tok = strtok(NULL, " ");
+    char *p = input;
+
+    while (*p) {
+        while (*p == ' ' || *p == '\t')
+            p++;
+
+        if (*p == '\0')
+            break;
+
+        if (*p == '"') {
+            p++;
+            char *start = p;
+
+            while (*p && *p != '"')
+                p++;
+
+            if (*p != '"') {
+                printf("Error: unmatched quotation mark\n");
+                free_tokens(tokens);
+                return new_tokenlist();
+            }
+
+            *p = '\0';
+            add_token(tokens, start);
+            p++;
+
+            if (*p && *p != ' ' && *p != '\t') {
+                printf("Error: invalid quoted argument\n");
+                free_tokens(tokens);
+                return new_tokenlist();
+            }
+        } else {
+            char *start = p;
+
+            while (*p && *p != ' ' && *p != '\t')
+                p++;
+
+            if (*p) {
+                *p = '\0';
+                p++;
+            }
+
+            add_token(tokens, start);
+        }
     }
-    free(buf);
+
     return tokens;
 }
 
