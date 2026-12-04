@@ -228,16 +228,10 @@ void cmd_write(FileSystem *fs, const char *filename, const char *data)
 
 static int valid_move_name(const char *name)
 {
-    size_t len = strlen(name);
-
-    if (len == 0 || len > 11 ||
-        strcmp(name, ".") == 0 ||
-        strcmp(name, "..") == 0 ||
-        strchr(name, '/') != NULL) {
+    if (!valid_short_name(name)) {
         printf("Error: invalid name '%s'\n", name);
         return 0;
     }
-
     return 1;
 }
 
@@ -289,7 +283,14 @@ void cmd_mv(FileSystem *fs, const char *source, const char *dest)
 
     if (find_entry(fs, fs->cwd_cluster, dest,
                    &dest_entry, NULL) != 0) {
+        if (remove_lfn_entries(fs, fs->cwd_cluster,
+                               src_offset) != 0) {
+            printf("Error: could not remove old long-name entries\n");
+            return;
+        }
+
         to_short_name(dest, src_entry.DIR_Name);
+        src_entry.DIR_NTRes = 0;
         save_entry(fs, &src_entry, src_offset);
         return;
     }
@@ -338,16 +339,20 @@ void cmd_mv(FileSystem *fs, const char *source, const char *dest)
         old_parent_entry = parent_entry;
     }
 
-    if (add_dir_entry(fs, dest_cluster, &src_entry) != 0) {
+    uint32_t new_offset;
+
+    src_entry.DIR_NTRes = 0;
+
+    if (add_dir_entry_at(fs, dest_cluster, &src_entry,
+                         &new_offset) != 0) {
         printf("Error: no free space in destination\n");
         return;
     }
 
-    uint32_t new_offset;
-
-    if (find_entry(fs, dest_cluster, src_name,
-                   &existing, &new_offset) != 0) {
-        printf("Error: could not locate moved entry\n");
+    if (remove_lfn_entries(fs, fs->cwd_cluster,
+                           src_offset) != 0) {
+        printf("Error: could not remove old long-name entries\n");
+        mark_moved_entry(fs, new_offset);
         return;
     }
 

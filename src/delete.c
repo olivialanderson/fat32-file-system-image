@@ -6,17 +6,8 @@
 
 static int valid_delete_name(const char *name)
 {
-    if (name == NULL || name[0] == '\0') {
-        printf("Error: name must not be empty\n");
-        return 0;
-    }
-    if (strlen(name) > 11) {
-        printf("Error: name must be 1 to 11 characters\n");
-        return 0;
-    }
-    if (strcmp(name, ".") == 0 || strcmp(name, "..") == 0 ||
-        strchr(name, '/') != NULL) {
-        printf("Error: '%s' is not a valid name\n", name);
+    if (!valid_short_name(name)) {
+        printf("Error: invalid FAT32 name\n");
         return 0;
     }
     return 1;
@@ -127,6 +118,12 @@ void cmd_rm(FileSystem *fs, const char *filename)
         return;
     }
 
+    if (remove_lfn_entries(fs, fs->cwd_cluster,
+                           entry_offset) != 0) {
+        printf("Error: could not remove long-name entries\n");
+        return;
+    }
+
     if (free_cluster_chain(fs, entry_cluster(&entry)) != 0)
         return;
     mark_entry_deleted(fs, entry_offset);
@@ -161,6 +158,12 @@ void cmd_rmdir(FileSystem *fs, const char *dirname)
     }
     if (open_file_is_open_in_directory(fs, path)) {
         printf("Error: directory '%s' contains an open file\n", dirname);
+        return;
+    }
+
+    if (remove_lfn_entries(fs, fs->cwd_cluster,
+                           entry_offset) != 0) {
+        printf("Error: could not remove long-name entries\n");
         return;
     }
 
